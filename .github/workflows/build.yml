@@ -5,9 +5,14 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      VER_NUM: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +30,6 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      # zip হিসেবে আপলোড করলে নিজে থেকে unzip করে নেবে; আর ফাইল আলাদা আপলোড করলে সরাসরি বিল্ড হবে
       - name: Find project
         run: |
           set -e
@@ -43,7 +47,10 @@ jobs:
       - name: Build debug APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug --no-daemon --stacktrace
+          VC=$((100 + VER_NUM))
+          echo "VC=$VC" >> $GITHUB_ENV
+          gradle assembleDebug --no-daemon --stacktrace \
+            -PverNum=$VC -PverName=1.2.$VER_NUM -PghRepo=${{ github.repository }}
 
       - name: Collect APK
         run: |
@@ -54,3 +61,13 @@ jobs:
         with:
           name: FAudioPlayer-apk
           path: out/FAudioPlayer.apk
+
+      - name: Publish release for in-app update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VC" out/FAudioPlayer.apk \
+            --repo "${{ github.repository }}" \
+            --title "FAudio Player 1.2.$VER_NUM" \
+            --notes "Build $VER_NUM" \
+            --latest
